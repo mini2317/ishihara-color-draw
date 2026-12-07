@@ -61,8 +61,8 @@ def pack(seed, n=N, r_lo=2.0, r_max=6.5, r_min=1.5, gap=1.0, cand=512):
 
 
 def idx_map(P_px):
-    """픽셀 중심이 원 i 안이면 i, 아니면 N."""
-    idx = np.full((H, W), N, np.int16)
+    """픽셀 중심이 원 i 안이면 i, 아니면 원의 개수."""
+    idx = np.full((H, W), len(P_px), np.int16)
     for i, (cx, cy, r) in enumerate(P_px):
         u0, u1 = int(cy - r), int(np.ceil(cy + r)) + 1
         v0, v1 = int(cx - r), int(np.ceil(cx + r)) + 1

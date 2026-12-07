@@ -166,14 +166,14 @@
   <aside class="reads" aria-label="눈별 구분도">
     <div class="read" data-v="normal"><canvas width="168" height="168"></canvas>
       <div><div class="name"><span>정상 눈</span></div><div class="num">—</div><div class="verdict"></div>
-        <div class="scale"><i style="left:38%" data-l="1.5"></i><i style="left:58%" data-l="3"></i><b></b></div></div></div>
+        <div class="scale"><i></i><i></i><b></b></div></div></div>
     <div class="read" data-v="protan"><canvas width="168" height="168"></canvas>
       <div><div class="name"><span>적색약 눈</span><span class="tag" hidden>숨길 눈</span></div><div class="num">—</div><div class="verdict"></div>
-        <div class="scale"><i style="left:14%" data-l="0.4"></i><i style="left:29%" data-l="1"></i><b></b></div></div></div>
+        <div class="scale"><i></i><i></i><b></b></div></div></div>
     <div class="read" data-v="deutan"><canvas width="168" height="168"></canvas>
       <div><div class="name"><span>녹색약 눈</span><span class="tag" hidden>숨길 눈</span></div><div class="num">—</div><div class="verdict"></div>
-        <div class="scale"><i style="left:14%" data-l="0.4"></i><i style="left:29%" data-l="1"></i><b></b></div></div></div>
-    <p class="def">숫자는 구분도: 그린 점과 바탕 점의 평균 색 차이를 점 색의 흩어짐으로 나눈 값. 색약 눈은 시뮬레이션이며 진단용이 아닙니다.</p>
+        <div class="scale"><i></i><i></i><b></b></div></div></div>
+    <p class="def" id="scoreExplanation"></p>
   </aside>
 </main>
 
@@ -244,6 +244,7 @@ const mask = Object.assign(document.createElement("canvas"), { width: W, height:
 const mctx = mask.getContext("2d", { willReadFrequently: true });
 const undoStack = [];
 let P = [], pix = [], E = [], m = new Float32Array(0), dirty = true;
+let stampedNumber = false;
 
 function resampleE() {
   const r = mulberry32(st.seed * 7919 + st.eSeed * 104729);
@@ -276,9 +277,9 @@ function colors() {
 }
 
 // 구분도: 시뮬레이션한 눈에서 그린 점(m>0.5)과 바탕 점(m<0.5)의 Lab 평균 차이 ÷ 합친 흩어짐
-function separability(lins, view) {
+function separation(lab) {
   const g = [[], []];
-  lins.forEach((c, i) => { if (m[i] > 0.5) g[0].push(lin2lab(VIEW[view](c))); else if (m[i] < 0.5) g[1].push(lin2lab(VIEW[view](c))); });
+  lab.forEach((c, i) => { if (m[i] > 0.5) g[0].push(c); else if (m[i] < 0.5) g[1].push(c); });
   if (g[0].length < 5 || g[1].length < 5) return null;
   const stats = g.map(arr => {
     const mean = [0, 1, 2].map(k => arr.reduce((s, x) => s + x[k], 0) / arr.length);
@@ -287,7 +288,38 @@ function separability(lins, view) {
   });
   const d = [0, 1, 2].map(k => stats[0].mean[k] - stats[1].mean[k]);
   const pooled = [0, 1, 2].map(k => (stats[0].vr[k] + stats[1].vr[k]) / 2);
-  return Math.hypot(...d) / Math.sqrt(pooled[0] + pooled[1] + pooled[2] + 1e-9);
+  return { score: Math.hypot(...d) / Math.sqrt(pooled[0] + pooled[1] + pooled[2] + 1e-9), difference: d };
+}
+
+// experiments/visibility.py와 같은 격자에서 점 면적으로 가중한 색·모양 상관을 구한다.
+function coarseCorrelation(lab, width) {
+  const cells = Array.from({ length: width ** 2 }, () => [0, 0, 0, 0, 0]);
+  const total = [0, 0, 0, 0, 0];
+  P.forEach(([x, y, r], i) => {
+    const cell = cells[Math.floor(y * width / W) * width + Math.floor(x * width / W)];
+    const area = r * r, values = [1, m[i], ...lab[i]];
+    values.forEach((v, k) => { cell[k] += area * v; total[k] += area * v; });
+  });
+  let inkVariance = 0;
+  const colorVariance = [0, 0, 0], covariance = [0, 0, 0];
+  for (const [area, ink, ...color] of cells) {
+    if (!area) continue;
+    const shape = ink / area - total[1] / total[0];
+    inkVariance += area * shape ** 2;
+    color.forEach((sum, k) => {
+      const contrast = sum / area - total[k + 2] / total[0];
+      colorVariance[k] += area * contrast ** 2;
+      covariance[k] += area * shape * contrast;
+    });
+  }
+  return Math.hypot(...covariance.map((v, k) => v / Math.sqrt(inkVariance * colorVariance[k] + 1e-9)));
+}
+
+function predictReading(lab, stats) {
+  const features = [Math.log1p(stats.score), Math.log1p(Math.hypot(...stats.difference)),
+    Math.log1p(Math.abs(stats.difference[0])), coarseCorrelation(lab, 8), coarseCorrelation(lab, 16),
+    Math.log(P.length / DEFAULT_COUNT)];
+  return sigmoid(features.reduce((sum, v, k) => sum + v * DATA.visibility[k + 1], DATA.visibility[0]));
 }
 
 // ---------- 그리기 ----------
@@ -308,11 +340,31 @@ function paint(ctx, size, lins, view) {
     ctx.fillStyle = toCss(f(lins[i])); ctx.fill();
   });
 }
-// 사람이 읽은 판들로 정한 구분도 기준
-const VERDICT = {
-  target: s => s < 0.4 ? ["숨겨짐", false] : s < 1.0 ? ["애매함", true] : ["보임", true],
-  normal: s => s >= 3 ? ["잘 보임", false] : s >= 1.5 ? ["보임", false] : ["약함", true],
-};
+const READING_LIMITS = [0.2, 0.8];
+function showReading(el, view, stats, estimate) {
+  const isEstimate = estimate !== null, score = estimate ?? stats?.score ?? null;
+  const side = view !== "normal" && view !== st.target;
+  const limits = isEstimate ? READING_LIMITS : [1, 3];
+  const position = isEstimate ? v => 100 * v : v => Math.min(100, 100 * Math.log10(1 + v) / Math.log10(11));
+  let verdict = ["그려 보세요", true], display = "—";
+  if (isEstimate) {
+    verdict = estimate < limits[0] ? ["판독 어려움", false] : estimate >= limits[1] ? ["판독 쉬움", false] : ["애매함", true];
+    const percent = Math.round(estimate * 100);
+    display = percent === 0 ? "<1%" : percent === 100 ? ">99%" : `${percent}%`;
+  } else if (score !== null) {
+    verdict = ["색 구분도", true];
+    display = score > 20 ? "20+" : score.toFixed(2);
+  }
+  const [text, dim] = verdict, label = el.querySelector(".verdict");
+  label.textContent = side && isEstimate ? `${text} (참고)` : text;
+  label.classList.toggle("dim", dim || side);
+  el.querySelector(".num").textContent = display;
+  el.querySelectorAll(".scale i").forEach((tick, i) => {
+    tick.style.left = `${position(limits[i])}%`;
+    tick.dataset.l = isEstimate ? `${100 * limits[i]}%` : limits[i];
+  });
+  el.querySelector(".scale b").style.left = `${position(score ?? 0)}%`;
+}
 function render() {
   if (dirty) {
     dirty = false;
@@ -321,17 +373,19 @@ function render() {
     paint(ctx, mainC.width, lins, st.big);
     if (st.outline) { ctx.globalAlpha = 0.28; ctx.drawImage(mask, 0, 0, mainC.width, mainC.height); ctx.globalAlpha = 1; }
     for (const el of reads) {
-      const v = el.dataset.v, s = separability(lins, v), side = v !== "normal" && v !== st.target;
+      const v = el.dataset.v;
+      const lab = lins.map(c => lin2lab(VIEW[v](c)));
+      const stats = separation(lab);
+      const estimate = stampedNumber && stats ? predictReading(lab, stats) : null;
       paint(el.querySelector("canvas").getContext("2d"), 168, lins, v);
       el.classList.toggle("active", v === st.big);
       el.querySelector(".tag")?.toggleAttribute("hidden", v !== st.target);
-      const [txt, dim] = !s ? ["그려 보세요", true] : VERDICT[v === "normal" ? "normal" : "target"](s);
-      const vd = el.querySelector(".verdict");
-      vd.textContent = side && s ? `${txt} (참고)` : txt;
-      vd.classList.toggle("dim", dim || side);
-      el.querySelector(".num").textContent = !s ? "—" : s > 20 ? "20+" : s.toFixed(2);
-      el.querySelector("b").style.left = `${s ? Math.min(100, 100 * Math.log10(1 + s) / Math.log10(11)) : 0}%`;   // 로그 눈금, 10 이상은 끝
+      showReading(el, v, stats, estimate);
     }
+    $("scoreExplanation").textContent = (stampedNumber
+      ? "숫자 판독 추정치. 색과 점 배치에서 분류기가 숫자를 맞힐 가능성을 예측합니다."
+      : "구분도는 그린 점과 바탕 점의 평균 색 차이를 점 색의 흩어짐과 비교한 값입니다.")
+      + " 색약 보기는 시뮬레이션입니다.";
   }
   requestAnimationFrame(render);
 }
@@ -339,8 +393,9 @@ function render() {
 // ---------- 입력 ----------
 let drawing = false, last = null;
 function toGrid(e) { const r = over.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * W]; }
-function pushUndo() { undoStack.push(mctx.getImageData(0, 0, W, W)); if (undoStack.length > 40) undoStack.shift(); }
+function pushUndo() { undoStack.push([mctx.getImageData(0, 0, W, W), stampedNumber]); if (undoStack.length > 40) undoStack.shift(); }
 function stroke(a, b) {
+  stampedNumber = false;
   mctx.globalCompositeOperation = st.tool === "erase" ? "destination-out" : "source-over";
   mctx.strokeStyle = "#000"; mctx.lineWidth = st.size; mctx.lineCap = mctx.lineJoin = "round";
   mctx.beginPath(); mctx.moveTo(...a); mctx.lineTo(...b); mctx.stroke();
@@ -372,6 +427,7 @@ function stampText() {
   mctx.font = `bold ${fs}px Arial, "Apple SD Gothic Neo", sans-serif`;
   mctx.textAlign = "center"; mctx.textBaseline = "middle"; mctx.fillStyle = "#000";
   mctx.fillText(t, CTR, CTR + fs * 0.04);
+  stampedNumber = /^(0|[1-9]\d?)$/.test(t);
   dirty = true;
 }
 
@@ -414,9 +470,14 @@ $("randSeed").onclick = () => setSeed(Math.floor(Math.random() * 1e6));
 $("resample").onclick = () => { st.eSeed++; resampleE(); dirty = true; };
 $("stamp").onclick = stampText;
 $("text").addEventListener("keydown", e => { if (e.key === "Enter") stampText(); });
-const undo = () => { const s = undoStack.pop(); if (s) { mctx.putImageData(s, 0, 0); dirty = true; } };
+const undo = () => {
+  const previous = undoStack.pop();
+  if (!previous) return;
+  const [image, number] = previous;
+  mctx.putImageData(image, 0, 0); stampedNumber = number; dirty = true;
+};
 $("undo").onclick = undo;
-$("clear").onclick = () => { pushUndo(); mctx.clearRect(0, 0, W, W); dirty = true; };
+$("clear").onclick = () => { pushUndo(); mctx.clearRect(0, 0, W, W); stampedNumber = false; dirty = true; };
 $("outline").addEventListener("change", e => { st.outline = e.target.checked; dirty = true; });
 $("save").onclick = () => {
   const c = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 });

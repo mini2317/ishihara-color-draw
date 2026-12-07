@@ -5,6 +5,7 @@ python -m ishihara.web      → app/index.html
 """
 import json
 import os
+from pathlib import Path
 
 from . import data as D
 from .model import CVD
@@ -19,6 +20,7 @@ def main():
         "models": {k: load_gen(latest_ckpt(p), "cpu")[0].V.detach().tolist() for k, p in RUNS.items()},
         "W": D.W,
         "cvd": {k: v.tolist() for k, v in CVD.items()},
+        "visibility": json.loads(Path(__file__).with_name("visibility_weights.json").read_text(encoding="utf-8")),
     }
     tpl = open(os.path.join(os.path.dirname(__file__), "web_template.html"), encoding="utf-8").read()
     assert "/*DATA*/null" in tpl
