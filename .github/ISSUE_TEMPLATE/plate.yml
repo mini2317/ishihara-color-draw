@@ -1,0 +1,33 @@
+name: 판 읽기 결과
+description: 만든 판을 실제로 읽어 본 결과 (구분도 측정기 보정에 씁니다)
+labels: [plate-report]
+body:
+  - type: markdown
+    attributes:
+      value: 측정기 기준은 지금 관찰자 한 명의 결과로만 잡혀 있습니다. 결과가 많을수록 기준이 나아집니다. 개인 정보는 적지 마세요.
+  - type: dropdown
+    id: vision
+    attributes:
+      label: 본인 색각 (아는 만큼)
+      options: [정상, 적색약 쪽, 녹색약 쪽, 청색약 쪽, 모름]
+    validations:
+      required: true
+  - type: input
+    id: setting
+    attributes:
+      label: 앱 설정
+      placeholder: 숨길 눈 = 적색약, 시드 = 1, 글자 = 42, 색 흩어짐 = 1.0×
+    validations:
+      required: true
+  - type: input
+    id: meter
+    attributes:
+      label: 측정기 숫자 (정상 / 적색약 / 녹색약)
+      placeholder: 3.95 / 0.17 / 1.62
+  - type: dropdown
+    id: read
+    attributes:
+      label: 읽혔나요
+      options: [읽었다, 희미하게 보였다, 전혀 안 보였다]
+    validations:
+      required: true

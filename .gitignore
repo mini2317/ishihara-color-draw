@@ -1,0 +1,30 @@
+.venv/
+__pycache__/
+.DS_Store
+.claude/
+/CLAUDE.md
+/wiki/
+/raw/
+/docs/
+
+# 재생성 가능한 학습 파일
+cache/
+ckpt/
+logs/
+out/
+*.zip
+ishihara_colab.ipynb
+
+# 앱 빌드에 쓰는 최종 색 가중치만 포함한다
+runs/*
+!runs/two_deutan/
+!runs/two_protan/
+runs/two_*/*
+!runs/two_deutan/ckpt_1500.pt
+!runs/two_protan/ckpt_1500.pt
+
+# LaTeX 부산물
+*.aux
+*.log
+*.out
+*.synctex.gz

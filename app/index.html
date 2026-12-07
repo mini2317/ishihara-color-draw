@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이시하라 그리기</title>
+<meta name="description" content="그린 모양이 색약 눈에서 숨겨지는 검사표가 됩니다.">
+<style>
+  :root {
+    --paper: #f5f4f0; --ink: #16181b; --muted: #6a6f76; --faint: #a4a7ab; --line: #dcd9d2; --hi: #1d4e89;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body { font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif; }
+  a { color: inherit; }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 18px 24px 14px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  header nav { display: flex; gap: 16px; color: var(--muted); }
+  header nav a { text-decoration: none; }
+  header nav a:hover { color: var(--ink); }
+
+  main { display: grid; grid-template-columns: 220px minmax(0, 1fr) 284px; align-items: start; }
+  main > * { padding: 20px 24px; }
+
+  /* 왼쪽: 조작 */
+  .controls { display: flex; flex-direction: column; gap: 18px; border-right: 1px solid var(--line); min-height: calc(100vh - 52px); }
+  .ctl { display: flex; flex-direction: column; gap: 7px; }
+  .ctl > .k { font-size: 11px; color: var(--muted); letter-spacing: 0.02em; }
+  .row { display: flex; align-items: center; gap: 6px; }
+  .seg { display: inline-flex; border: 1px solid var(--ink); }
+  .seg button { border: 0; flex: 1; }
+  .seg button + button { border-left: 1px solid var(--ink); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  button {
+    font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line);
+    padding: 5px 10px; cursor: pointer; white-space: nowrap; border-radius: 0;
+  }
+  button:hover { border-color: var(--ink); }
+  .seg button:hover { background: rgba(0,0,0,.05); }
+  .seg button[aria-pressed="true"]:hover { background: var(--ink); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+  input[type=text], input[type=number] {
+    font: 13px var(--mono); color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 0;
+    padding: 5px 7px; min-width: 0; flex: 1;
+  }
+  input[type=number] { text-align: center; -moz-appearance: textfield; }
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+  input[type=range] { flex: 1; accent-color: var(--ink); min-width: 0; }
+  .v { font: 12px var(--mono); color: var(--muted); min-width: 34px; text-align: right; }
+  .actions { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .actions #save { grid-column: 1 / -1; background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .keys { color: var(--faint); font-size: 11px; }
+  kbd { font: 11px var(--mono); color: var(--muted); }
+
+  /* 가운데: 큰 판 */
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .stagebar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .check { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+  .plate { position: relative; width: min(100%, calc(100vh - 150px)); min-width: 280px; aspect-ratio: 1; touch-action: none; }
+  .plate canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #overlay { cursor: none; }
+
+  /* 오른쪽: 세 눈 */
+  .reads { border-left: 1px solid var(--line); display: flex; flex-direction: column; padding-top: 8px; }
+  .read { display: grid; grid-template-columns: 84px 1fr; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); cursor: pointer; align-items: center; }
+  .read:nth-child(3) { border-bottom: 0; }
+  .read canvas { width: 84px; height: 84px; }
+  .read .name { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); }
+  .read.active .name span:first-child { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .tag { font-size: 11px; color: var(--hi); font-weight: 600; }
+  .num { font: 500 26px/1.1 var(--mono); letter-spacing: -0.02em; margin: 4px 0 2px; }
+  .verdict { font-weight: 600; }
+  .verdict.dim { color: var(--muted); font-weight: 400; }
+  .scale { position: relative; height: 12px; margin: 8px 0 12px; border-bottom: 1px solid var(--ink); }
+  .scale i { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--ink); }
+  .scale i::after { content: attr(data-l); position: absolute; top: 9px; left: 0; transform: translateX(-50%); font: 10px var(--mono); color: var(--faint); }
+  .scale b { position: absolute; bottom: -4px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: var(--hi); transition: left .12s; }
+  .def { margin-top: 22px; color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 1180px) {
+    main { grid-template-columns: minmax(0, 1fr) 260px; }
+    .controls { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); gap: 14px 24px; }
+    .ctl { min-width: 170px; }
+    .actions { margin-top: 0; grid-template-columns: repeat(3, auto); align-self: end; }
+    .actions #save { grid-column: auto; }
+    .keys { display: none; }
+  }
+  @media (max-width: 760px) {
+    header, main > * { padding-left: 16px; padding-right: 16px; }
+    main { grid-template-columns: 1fr; }
+    .reads { border-left: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .read { grid-template-columns: 1fr; border: 0; padding: 0; }
+    .read canvas { width: 100%; height: auto; aspect-ratio: 1; }
+    .num { font-size: 20px; }
+    .def { grid-column: 1 / -1; margin-top: 4px; }
+    .plate { min-width: 0; }
+    .stage { order: -2; } .reads { order: -1; }   /* 작은 화면: 판 → 측정 → 조작 */
+    .scale i::after { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>이시하라 그리기</h1>
+  <nav><a href="https://github.com/mini2317/ishihara-color-draw">GitHub</a></nav>
+</header>
+
+<main>
+  <section class="controls" aria-label="조작">
+    <div class="ctl"><span class="k">숨길 눈</span>
+      <div class="seg" id="target">
+        <button data-v="protan" aria-pressed="true">적색약</button>
+        <button data-v="deutan" aria-pressed="false">녹색약</button>
+      </div>
+    </div>
+    <div class="ctl"><span class="k">그리기</span>
+      <div class="seg" id="tool">
+        <button data-v="brush" aria-pressed="true" title="붓 (B)">붓</button>
+        <button data-v="erase" aria-pressed="false" title="지우개 (E)">지우개</button>
+      </div>
+      <div class="row"><input type="range" id="size" min="6" max="44" value="20" aria-label="붓 굵기"><span class="v" id="sizeVal">20</span></div>
+    </div>
+    <div class="ctl"><span class="k">글자</span>
+      <div class="row"><input type="text" id="text" value="42" maxlength="3" aria-label="찍을 글자"><button id="stamp">찍기</button></div>
+    </div>
+    <div class="ctl"><label class="k" for="count">점 개수</label>
+      <div class="row"><input type="range" id="count" min="250" max="2000" step="50" value="500"><span class="v" id="countVal" aria-hidden="true">500</span></div>
+    </div>
+    <div class="ctl"><span class="k">점 배치 시드</span>
+      <div class="row">
+        <button id="prevSeed" aria-label="이전 시드">‹</button>
+        <input type="number" id="seed" min="0" max="999999" value="1" aria-label="점 배치 시드">
+        <button id="nextSeed" aria-label="다음 시드">›</button>
+        <button id="randSeed" title="무작위 시드">무작위</button>
+      </div>
+    </div>
+    <div class="ctl"><span class="k">색 흩어짐</span>
+      <div class="row"><input type="range" id="noise" min="0" max="200" value="100" aria-label="색 흩어짐 배율"><span class="v" id="noiseVal">1.0×</span></div>
+      <button id="resample">색 다시 뽑기</button>
+    </div>
+    <div class="actions">
+      <button id="undo" title="되돌리기 (⌘Z)">되돌리기</button>
+      <button id="clear">지우기</button>
+      <button id="save">PNG 저장</button>
+    </div>
+    <div class="keys"><kbd>B</kbd> 붓 <kbd>E</kbd> 지우개 <kbd>[ ]</kbd> 굵기 <kbd>⌘Z</kbd></div>
+  </section>
+
+  <section class="stage">
+    <div class="stagebar">
+      <div class="seg" id="bigview">
+        <button data-v="normal" aria-pressed="true">정상 눈</button>
+        <button data-v="protan" aria-pressed="false">적색약 눈</button>
+        <button data-v="deutan" aria-pressed="false">녹색약 눈</button>
+      </div>
+      <label class="check"><input type="checkbox" id="outline"> 그린 모양 겹쳐 보기</label>
+    </div>
+    <div class="plate" id="wrap">
+      <canvas id="main" aria-label="검사표. 마우스나 손가락으로 그립니다"></canvas>
+      <canvas id="overlay" aria-hidden="true"></canvas>
+    </div>
+  </section>
+
+  <aside class="reads" aria-label="눈별 구분도">
+    <div class="read" data-v="normal"><canvas width="168" height="168"></canvas>
+      <div><div class="name"><span>정상 눈</span></div><div class="num">—</div><div class="verdict"></div>
+        <div class="scale"><i style="left:38%" data-l="1.5"></i><i style="left:58%" data-l="3"></i><b></b></div></div></div>
+    <div class="read" data-v="protan"><canvas width="168" height="168"></canvas>
+      <div><div class="name"><span>적색약 눈</span><span class="tag" hidden>숨길 눈</span></div><div class="num">—</div><div class="verdict"></div>
+        <div class="scale"><i style="left:14%" data-l="0.4"></i><i style="left:29%" data-l="1"></i><b></b></div></div></div>
+    <div class="read" data-v="deutan"><canvas width="168" height="168"></canvas>
+      <div><div class="name"><span>녹색약 눈</span><span class="tag" hidden>숨길 눈</span></div><div class="num">—</div><div class="verdict"></div>
+        <div class="scale"><i style="left:14%" data-l="0.4"></i><i style="left:29%" data-l="1"></i><b></b></div></div></div>
+    <p class="def">숫자는 구분도: 그린 점과 바탕 점의 평균 색 차이를 점 색의 흩어짐으로 나눈 값. 색약 눈은 시뮬레이션이며 진단용이 아닙니다.</p>
+  </aside>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const DATA = {"models":{"protan":[[-0.04930907115340233,0.44748225808143616,0.3341328501701355,0.3218136429786682,-0.6125484704971313,-1.4730820655822754],[-0.23705121874809265,-0.33053699135780334,0.19229109585285187,-0.4066583216190338,-0.6041738390922546,-0.04533213749527931]],"deutan":[[-0.3174211382865906,0.4545769989490509,0.19990698993206024,0.21085332334041595,-0.5326772332191467,-1.387241244316101],[-0.13656361401081085,-0.34533801674842834,0.28059980273246765,-0.5268390774726868,-0.691399872303009,-0.08372709900140762]]},"W":256,"cvd":{"protan":[[0.15228599309921265,1.0525829792022705,-0.20486800372600555],[0.11450300365686417,0.7862809896469116,0.09921599924564362],[-0.0038819999899715185,-0.04811599850654602,1.0519980192184448]],"deutan":[[0.36732199788093567,0.8606460094451904,-0.2279680073261261],[0.2800849974155426,0.6725010275840759,0.04741299897432327],[-0.011819999665021896,0.04293999820947647,0.9688810110092163]]}};
+const W = DATA.W, CTR = (W - 1) / 2, DEFAULT_COUNT = $("count").valueAsNumber;
+const SIG_MIN = [0.5, 0.5, 0.5], SIG_MAX = [12, 20, 20];
+const BG_LAB = [95, 0, 0];
+
+// ---------- 색 변환 (ishihara/model.py 와 같은 식) ----------
+const XYZ2RGB = [[3.2404542, -1.5371385, -0.4985314], [-0.9692660, 1.8760108, 0.0415560], [0.0556434, -0.2040259, 1.0572252]];
+const RGB2XYZ = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]];
+const D65 = [0.95047, 1.0, 1.08883], DD = 6 / 29;
+const mul = (M, v) => [M[0][0]*v[0]+M[0][1]*v[1]+M[0][2]*v[2], M[1][0]*v[0]+M[1][1]*v[1]+M[1][2]*v[2], M[2][0]*v[0]+M[2][1]*v[1]+M[2][2]*v[2]];
+function lab2lin([L, a, b]) {
+  const fy = (L + 16) / 116, f = [fy + a / 500, fy, fy - b / 200];
+  return mul(XYZ2RGB, f.map((t, i) => (t > DD ? t * t * t : 3 * DD * DD * (t - 4 / 29)) * D65[i]));
+}
+function lin2lab(rgb) {
+  const f = mul(RGB2XYZ, rgb).map((x, i) => { x /= D65[i]; return x > DD ** 3 ? Math.cbrt(x) : x / (3 * DD * DD) + 4 / 29; });
+  return [116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])];
+}
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const gamma = x => (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
+const toCss = lin => `rgb(${lin.map(x => Math.round(255 * gamma(clamp01(x)))).join(",")})`;
+const VIEW = { normal: x => x.map(clamp01), protan: x => mul(DATA.cvd.protan, x).map(clamp01), deutan: x => mul(DATA.cvd.deutan, x).map(clamp01) };
+const sigmoid = x => 1 / (1 + Math.exp(-x));
+
+// ---------- 점 배치 ----------
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function packOnce(seed, count) {
+  const scale = Math.sqrt(DEFAULT_COUNT / count);
+  const rLo = 2 * scale, rMax = 6.5 * scale, rMin = 1.5 * scale, gap = scale;
+  const rnd = mulberry32(seed), R = CTR - 1;
+  const radii = Array.from({ length: count }, () => rLo + (rMax - rLo) * rnd()).sort((a, b) => b - a);
+  const X = new Float64Array(count), Y = new Float64Array(count), Rr = new Float64Array(count);
+  // 최대 충돌 거리로 칸을 나누면 이웃한 9칸만 확인하면 된다.
+  const cell = 2 * rMax + gap, side = Math.ceil(W / cell) + 2;
+  const bins = Array.from({ length: side * side }, () => []);
+  for (let k = 0; k < count; k++) {
+    let r = radii[k], placed = false;
+    while (!placed) {
+      for (let c = 0; c < 512 && !placed; c++) {
+        const t = 2 * Math.PI * rnd(), s = Math.sqrt(rnd()) * (R - r), x = CTR + s * Math.cos(t), y = CTR + s * Math.sin(t);
+        const bin = (1 + Math.floor(y / cell)) * side + 1 + Math.floor(x / cell);
+        let ok = true;
+        for (let row = -side; row <= side && ok; row += side) {
+          for (let col = -1; col <= 1 && ok; col++) {
+            for (const j of bins[bin + row + col]) {
+              const d = r + Rr[j] + gap, dx = x - X[j], dy = y - Y[j];
+              if (dx * dx + dy * dy < d * d) { ok = false; break; }
+            }
+          }
+        }
+        if (ok) { X[k] = x; Y[k] = y; Rr[k] = r; bins[bin].push(k); placed = true; }
+      }
+      if (!placed) { if (r <= rMin) return null; r = Math.max(r * 0.9, rMin); }
+    }
+  }
+  return Array.from(X, (x, i) => [x, Y[i], Rr[i]]);
+}
+function pack(seed, count) { for (let s = seed; ; s += 1000) { const p = packOnce(s, count); if (p) return p; } }
+
+// ---------- 상태 ----------
+const st = { target: "protan", tool: "brush", size: 20, noise: 1, seed: 1, count: DEFAULT_COUNT, eSeed: 1, big: "normal", outline: false };
+const mask = Object.assign(document.createElement("canvas"), { width: W, height: W });
+const mctx = mask.getContext("2d", { willReadFrequently: true });
+const undoStack = [];
+let P = [], pix = [], E = [], m = new Float32Array(0), dirty = true;
+
+function resampleE() {
+  const r = mulberry32(st.seed * 7919 + st.eSeed * 104729);
+  const gauss = () => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
+  E = P.map(() => [gauss(), gauss(), gauss()]);
+}
+function buildPix() {                  // 원마다 중심이 원 안에 드는 픽셀 (data.idx_map 과 같은 기준)
+  pix = P.map(([cx, cy, r]) => {
+    const out = [];
+    for (let u = Math.floor(cy - r); u <= Math.ceil(cy + r); u++)
+      for (let v = Math.floor(cx - r); v <= Math.ceil(cx + r); v++)
+        if (u >= 0 && u < W && v >= 0 && v < W && (v - cx) ** 2 + (u - cy) ** 2 <= r * r) out.push(u * W + v);
+    return out;
+  });
+}
+function computeM() {
+  const a = mctx.getImageData(0, 0, W, W).data;
+  m = Float32Array.from(pix, p => { let s = 0; for (const k of p) s += a[4 * k + 3] > 127; return p.length ? s / p.length : 0; });
+}
+
+// TwoColor: V = m·V_글자 + (1−m)·V_배경 → Lab 분포 → 샘플 (ishihara/model.py)
+function colors() {
+  const [Vf, Vb] = DATA.models[st.target];
+  return Array.from(m, (mi, i) => {
+    const V = Vf.map((f, k) => mi * f + (1 - mi) * Vb[k]);
+    const mu = [100 * sigmoid(V[0]), 80 * Math.tanh(V[1]), 80 * Math.tanh(V[2])];
+    const sig = [0, 1, 2].map(k => SIG_MIN[k] + (SIG_MAX[k] - SIG_MIN[k]) * sigmoid(V[3 + k]));
+    return lab2lin(mu.map((x, k) => x + st.noise * sig[k] * E[i][k])).map(clamp01);
+  });
+}
+
+// 구분도: 시뮬레이션한 눈에서 그린 점(m>0.5)과 바탕 점(m<0.5)의 Lab 평균 차이 ÷ 합친 흩어짐
+function separability(lins, view) {
+  const g = [[], []];
+  lins.forEach((c, i) => { if (m[i] > 0.5) g[0].push(lin2lab(VIEW[view](c))); else if (m[i] < 0.5) g[1].push(lin2lab(VIEW[view](c))); });
+  if (g[0].length < 5 || g[1].length < 5) return null;
+  const stats = g.map(arr => {
+    const mean = [0, 1, 2].map(k => arr.reduce((s, x) => s + x[k], 0) / arr.length);
+    const vr = [0, 1, 2].map(k => arr.reduce((s, x) => s + (x[k] - mean[k]) ** 2, 0) / (arr.length - 1));
+    return { mean, vr };
+  });
+  const d = [0, 1, 2].map(k => stats[0].mean[k] - stats[1].mean[k]);
+  const pooled = [0, 1, 2].map(k => (stats[0].vr[k] + stats[1].vr[k]) / 2);
+  return Math.hypot(...d) / Math.sqrt(pooled[0] + pooled[1] + pooled[2] + 1e-9);
+}
+
+// ---------- 그리기 ----------
+const mainC = $("main"), over = $("overlay");
+const reads = [...document.querySelectorAll(".read")];
+function fitCanvas() {
+  const px = Math.round($("wrap").clientWidth * devicePixelRatio);
+  for (const c of [mainC, over]) { c.width = px; c.height = px; }
+  dirty = true;
+}
+function paint(ctx, size, lins, view) {
+  const k = size / W, f = VIEW[view];
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = toCss(f(lab2lin(BG_LAB)));
+  ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI); ctx.fill();
+  P.forEach(([cx, cy, r], i) => {
+    ctx.beginPath(); ctx.arc((cx + 0.5) * k, (cy + 0.5) * k, r * k, 0, 2 * Math.PI);
+    ctx.fillStyle = toCss(f(lins[i])); ctx.fill();
+  });
+}
+// 사람이 읽은 판들로 정한 구분도 기준
+const VERDICT = {
+  target: s => s < 0.4 ? ["숨겨짐", false] : s < 1.0 ? ["애매함", true] : ["보임", true],
+  normal: s => s >= 3 ? ["잘 보임", false] : s >= 1.5 ? ["보임", false] : ["약함", true],
+};
+function render() {
+  if (dirty) {
+    dirty = false;
+    computeM();
+    const lins = colors(), ctx = mainC.getContext("2d");
+    paint(ctx, mainC.width, lins, st.big);
+    if (st.outline) { ctx.globalAlpha = 0.28; ctx.drawImage(mask, 0, 0, mainC.width, mainC.height); ctx.globalAlpha = 1; }
+    for (const el of reads) {
+      const v = el.dataset.v, s = separability(lins, v), side = v !== "normal" && v !== st.target;
+      paint(el.querySelector("canvas").getContext("2d"), 168, lins, v);
+      el.classList.toggle("active", v === st.big);
+      el.querySelector(".tag")?.toggleAttribute("hidden", v !== st.target);
+      const [txt, dim] = !s ? ["그려 보세요", true] : VERDICT[v === "normal" ? "normal" : "target"](s);
+      const vd = el.querySelector(".verdict");
+      vd.textContent = side && s ? `${txt} (참고)` : txt;
+      vd.classList.toggle("dim", dim || side);
+      el.querySelector(".num").textContent = !s ? "—" : s > 20 ? "20+" : s.toFixed(2);
+      el.querySelector("b").style.left = `${s ? Math.min(100, 100 * Math.log10(1 + s) / Math.log10(11)) : 0}%`;   // 로그 눈금, 10 이상은 끝
+    }
+  }
+  requestAnimationFrame(render);
+}
+
+// ---------- 입력 ----------
+let drawing = false, last = null;
+function toGrid(e) { const r = over.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * W]; }
+function pushUndo() { undoStack.push(mctx.getImageData(0, 0, W, W)); if (undoStack.length > 40) undoStack.shift(); }
+function stroke(a, b) {
+  mctx.globalCompositeOperation = st.tool === "erase" ? "destination-out" : "source-over";
+  mctx.strokeStyle = "#000"; mctx.lineWidth = st.size; mctx.lineCap = mctx.lineJoin = "round";
+  mctx.beginPath(); mctx.moveTo(...a); mctx.lineTo(...b); mctx.stroke();
+  mctx.globalCompositeOperation = "source-over";
+  dirty = true;
+}
+function cursor(p) {
+  const c = over.getContext("2d"), k = over.width / W;
+  c.clearRect(0, 0, over.width, over.height);
+  if (!p) return;
+  c.beginPath(); c.arc(p[0] * k, p[1] * k, st.size / 2 * k, 0, 2 * Math.PI);
+  c.lineWidth = 1.5 * devicePixelRatio; c.strokeStyle = "rgba(255,255,255,.9)"; c.stroke();
+  c.lineWidth = 0.75 * devicePixelRatio; c.strokeStyle = "rgba(0,0,0,.7)"; c.stroke();
+}
+over.addEventListener("pointerdown", e => { over.setPointerCapture(e.pointerId); pushUndo(); drawing = true; last = toGrid(e); stroke(last, last); });
+over.addEventListener("pointermove", e => { const p = toGrid(e); cursor(p); if (drawing) { stroke(last, p); last = p; } });
+over.addEventListener("pointerup", () => { drawing = false; });
+over.addEventListener("pointerleave", () => cursor(null));
+
+function stampText() {
+  const t = $("text").value.trim();
+  if (!t) return;
+  pushUndo();
+  mctx.clearRect(0, 0, W, W);
+  let fs = 160;
+  mctx.font = `bold ${fs}px Arial, "Apple SD Gothic Neo", sans-serif`;
+  const w = mctx.measureText(t).width;
+  if (w > 0.78 * W) fs = Math.floor(fs * 0.78 * W / w);
+  mctx.font = `bold ${fs}px Arial, "Apple SD Gothic Neo", sans-serif`;
+  mctx.textAlign = "center"; mctx.textBaseline = "middle"; mctx.fillStyle = "#000";
+  mctx.fillText(t, CTR, CTR + fs * 0.04);
+  dirty = true;
+}
+
+function seg(id, key) {
+  const root = $(id);
+  root.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    st[key] = b.dataset.v;
+    for (const x of root.children) x.setAttribute("aria-pressed", x === b);
+    dirty = true;
+  });
+  return v => root.querySelector(`[data-v="${v}"]`)?.click();
+}
+seg("target", "target");
+const setTool = seg("tool", "tool");
+const setBig = seg("bigview", "big");
+reads.forEach(el => el.addEventListener("click", () => setBig(el.dataset.v)));
+
+const setSize = v => { st.size = Math.max(6, Math.min(44, v)); $("size").value = st.size; $("sizeVal").textContent = st.size; };
+$("size").addEventListener("input", e => setSize(+e.target.value));
+$("noise").addEventListener("input", e => { st.noise = e.target.value / 100; $("noiseVal").textContent = st.noise.toFixed(1) + "×"; dirty = true; });
+function rebuildPlate() {
+  P = pack(st.seed, st.count);
+  buildPix(); resampleE(); dirty = true;
+}
+$("count").addEventListener("input", e => { $("countVal").textContent = e.target.valueAsNumber.toLocaleString("ko-KR"); });
+$("count").addEventListener("change", e => {
+  st.count = e.target.valueAsNumber;
+  rebuildPlate();
+});
+function setSeed(v) {
+  st.seed = Math.max(0, Math.min(999999, Math.floor(+v) || 0));
+  $("seed").value = st.seed;
+  rebuildPlate();
+}
+$("seed").addEventListener("change", e => setSeed(e.target.value));
+$("prevSeed").onclick = () => setSeed(st.seed - 1);
+$("nextSeed").onclick = () => setSeed(st.seed + 1);
+$("randSeed").onclick = () => setSeed(Math.floor(Math.random() * 1e6));
+$("resample").onclick = () => { st.eSeed++; resampleE(); dirty = true; };
+$("stamp").onclick = stampText;
+$("text").addEventListener("keydown", e => { if (e.key === "Enter") stampText(); });
+const undo = () => { const s = undoStack.pop(); if (s) { mctx.putImageData(s, 0, 0); dirty = true; } };
+$("undo").onclick = undo;
+$("clear").onclick = () => { pushUndo(); mctx.clearRect(0, 0, W, W); dirty = true; };
+$("outline").addEventListener("change", e => { st.outline = e.target.checked; dirty = true; });
+$("save").onclick = () => {
+  const c = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 });
+  computeM(); paint(c.getContext("2d"), 1024, colors(), st.big);
+  const a = document.createElement("a");
+  a.download = `ishihara_${st.target}_seed${st.seed}_${st.count}dots_${st.big}.png`; a.href = c.toDataURL("image/png"); a.click();
+};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && (e.target.type === "text" || e.target.type === "number")) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+  else if (e.key === "b") setTool("brush");
+  else if (e.key === "e") setTool("erase");
+  else if (e.key === "[") setSize(st.size - 2);
+  else if (e.key === "]") setSize(st.size + 2);
+});
+new ResizeObserver(fitCanvas).observe($("wrap"));
+
+setSeed(1);
+stampText(); undoStack.length = 0;
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

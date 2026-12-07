@@ -1,0 +1,26 @@
+name: 버그
+description: 앱이나 학습 코드가 이상하게 동작할 때
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇이 일어났나요
+      description: 기대한 것과 실제로 본 것
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 재현 방법
+      placeholder: |
+        1. 숨길 눈 = 녹색약, 시드 = 123
+        2. 글자 "74" 찍기
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 환경
+      placeholder: Chrome 131 / macOS 15, 또는 Python 3.12 + torch 2.5
